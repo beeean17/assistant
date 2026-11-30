@@ -12,7 +12,7 @@
 | Notion | 완료 (2026-11-20) | PR #8, #10. Hermes Assistant 워크스페이스, integration 연결 |
 | Google | 완료 (2026-11-26) | 캘린더 4개(모두 새 캘린더), 토큰 서버 배치 |
 | planner MCP v1 | 완료 (2026-11-26) | PR #13, #14. 서버 배포, Discord에서 도구 6개 동작 확인 |
-| Discord 출력 형식 | 진행 중 | `feat/discord-format`. `platform_hints.discord`에 형식 규칙 추가. 배포 후 Discord에서 확인 |
+| Discord 출력 형식 | 진행 중 | PR #15(형식 규칙) 배포됨. `feat/discord-cards`: 카드 플러그인, 도구 진행 줄 끄기. 배포 후 [확인](setup/04-discord-cards.md) |
 | 운영 cron | 대기 | **2026-12-15 전**에 해야 함 (EXAONE 키 2026-12-20 만료) |
 | 그 뒤 단계 | 대기 | 아래 "앞으로 할 일" |
 
@@ -38,14 +38,14 @@
 
 | 브랜치 | 내용 |
 | --- | --- |
-| `main` | PR #14까지 반영 |
-| `feat/discord-format` | Discord 형식 규칙(`platform_hints.discord`)과 설계 문서 절 |
+| `main` | PR #15까지 반영 |
+| `feat/discord-cards` | `discord_cards` 플러그인(`plugins/discord-cards/`), 배포 설정, 설계 문서 절 |
 | `docs/inbox` | 다른 세션이 작업 중인 자료 수집(inbox MCP) 설계. PR #9, 아직 열림 |
 | `gh-pages` | Google 브랜딩용 페이지 두 장 |
 
 ## 지금 할 일 (순서대로)
 
-1. **Discord 출력 형식 배포·확인.** `feat/discord-format`을 머지하고 배포한다. `configure.sh`가 `platform_hints.discord`를 경고 없이 저장하는지 보고, Discord에서 `/new` 뒤 비교 질문과 일정 질문으로 형식을 확인한다. 며칠 써 본 뒤 규칙을 조정한다. PR #14 뒤 첫 배포라 `configure.sh`가 권한 오류 없이 지나가는지도 함께 본다.
+1. **Discord 카드 배포·확인.** `feat/discord-cards`를 머지하고 배포한 뒤 [setup/04-discord-cards.md](setup/04-discord-cards.md)대로 확인한다. PR #15의 형식 규칙은 2026-11-30에 배포했고 새 세션 시스템 프롬프트에 들어간 것을 확인했다. 다만 출력이 기존과 거의 같아 카드로 방향을 바꿨다.
 2. **운영 cron (2026-12-15 전).** 아래 "앞으로 할 일" 1번.
 3. **inbox 결정:** PR #9(자료 수집 설계)를 머지할지, inbox MCP를 planner 프로젝트 v1 앞으로 당길지 정한다. 미결정 사항에 "Google 단계가 끝날 때" 정하기로 되어 있다.
 

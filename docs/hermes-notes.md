@@ -55,11 +55,18 @@
 | 플러그인 출력 훅 | `ctx.register_hook("transform_llm_output", fn, hold_stream=True)`로 최종 답변 문자열을 바꿀 수 있고, `ctx.register_system_prompt_section`으로 프롬프트 절을 넣을 수 있다. 지금은 쓰지 않는다 | 저장소 `hermes_cli/plugins_context.py`, `hermes_cli/plugins_dispatch.py` (`v0.23.2`, 2026-11-30) |
 | `hermes config set` 값 파싱 | 값이 `{`나 `[`로 시작하면 YAML로 파싱해 dict·list로 저장한다. 기본값이 빈 dict인 키(`platform_hints`) 아래 경로는 알려진 키로 통과한다 | 저장소 `hermes_cli/config.py` (`v0.23.2`, 2026-11-30) |
 | Discord 버튼 | `clarify` 도구(툴셋 `clarify`)의 선택지는 버튼으로 나온다. 위험 명령 승인과 `/new` 같은 확인도 버튼이다. MCP 도구 결과를 버튼으로 그리는 방법은 문서에 없다 | /user-guide/messaging/discord, /reference/toolsets-reference (최신 문서, 2026-11-30. `v0.23.2` 동작은 확인하지 않음) |
+| 플러그인에 넘어오는 어댑터 | `ctx.register_platform_handler("discord", factory)`의 `factory(native, adapter)`는 연결할 때 불린다. `native`는 `discord.ext.commands.Bot`, `adapter`는 실제 어댑터 객체다. 문서는 `adapter`를 읽기 전용으로 다루라고 한다. 전송 경로를 바꾸는 공개 API는 없다 | 저장소 `gateway/platforms/base.py`(`_wire_plugin_handlers`), `website/docs/developer-guide/plugins/index.md` (`v0.23.2`, 2026-11-30) |
+| 최종 답변 표시 | 게이트웨이는 최종 답변을 보낼 때 `metadata`에 `notify: True`를 넣는다. Discord `send`는 채널 찾기 → 포럼 확인 → `format_message` → 2,000자 나누기 → `channel.send(content=, reference=)` 순서다 | 저장소 `gateway/platforms/base.py`(`_mark_notify_metadata`), `plugins/platforms/discord/adapter.py` (`v0.23.2`, 2026-11-30) |
+| 이미지 안 패키지 | `discord.py` 2.7.1(`ui.LayoutView`, `Container`, `TextDisplay`, `Separator` 있음. 뷰 하나에 구성 요소 40개, 글자 4,000자), `markdown-it-py` 4.2.0, `wcwidth` 0.9.2. Python 3.14 | 서버 컨테이너 `/opt/hermes/.venv` (2026-11-30) |
+| 사용자 플러그인 | `/opt/data/plugins/<name>/`에 `plugin.yaml`과 `__init__.py`(`register(ctx)`)를 둔다. `hermes_plugins.<name>` 패키지로 불러오므로 상대 import가 된다. `hermes plugins enable <name>`으로 켜야 불린다(`plugins.enabled`). 기본은 Hermes 프로세스 안에서 돈다(`plugins.isolation: in_process`). 서버의 `/opt/data/plugins`는 비어 있었다 | 저장소 `hermes_cli/plugins_loader.py`, `hermes_cli/plugins_cmd.py`, `website/docs/user-guide/features/plugins.md`, 서버 확인 (2026-11-30) |
+| 도구 진행 줄 | `display.platforms.discord.tool_progress`: `off`·`new`·`all`·`verbose`·`log`. Discord 기본은 `all`이다. `hermes config set`은 `off`를 `false`로 저장하고 읽을 때 `off`로 해석한다 | 저장소 `gateway/display_config.py`, `hermes_cli/config_set_scalars.py` (`v0.23.2`, 2026-11-30) |
 
 ## 구현할 때 확인할 것
 
 - [ ] `HERMES_TIMEZONE=Asia/Seoul`이 cron 일정에 실제로 적용되는지 (첫 cron을 만들 때 다음 실행 시각으로 확인)
 - [ ] K-EXAONE 도구 호출(`tools` 인자) 지원 여부와 안정성
 - [ ] 키 만료 알림 같은 일회성·간격 cron을 어떤 형식으로 만드는지
-- [ ] `platform_hints.discord`가 서버 `hermes config set`에서 경고 없이 저장되고, 새 세션 답에 규칙이 반영되는지 (배포 후 Discord에서 확인)
+- [x] `platform_hints.discord`가 서버 `hermes config set`에서 경고 없이 저장되고, 새 세션 시스템 프롬프트에 들어가는지 (2026-11-30 서버 `state.db`로 확인)
+- [ ] `discord_cards` 플러그인이 서버에서 불리고 카드가 실제로 전송되는지 ([절차](setup/04-discord-cards.md))
+- [ ] cron이 Discord로 보내는 메시지가 어댑터 `send`에 `notify` 표시와 함께 오는지 (첫 cron을 만들 때 카드로 오는지로 확인)
 - [ ] Google OAuth "프로덕션" 게시 상태에서 refresh token이 만료되지 않는지 (Google 공식 문서)

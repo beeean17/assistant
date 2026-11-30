@@ -11,7 +11,9 @@
 # MCP 서버와 도구, 보안).
 #
 # Before writing settings it installs each MCP server's locked dependencies
-# into /opt/data/<server>/.venv, so the first MCP start does not download.
+# into /opt/data/<server>/.venv, so the first MCP start does not download, and
+# copies this repo's Hermes plugins into /opt/data/plugins and enables them.
+# A changed plugin also restarts the gateway (plugins load at startup).
 set -euo pipefail
 
 container="${HERMES_CONTAINER:-hermes}"
@@ -49,6 +51,33 @@ for name in "${MCP_SERVERS[@]}"; do
     }
 done
 
+# Hermes plugins under /opt/plugins (bind-mounted from plugins/), as
+# "<project>/<package>". Hermes loads user plugins from /opt/data/plugins/<package>
+# and runs them in its own process with the image's packages, so the package
+# directory is copied as is and nothing is installed.
+PLUGINS=(discord-cards/discord_cards)
+
+plugins_changed=false
+for entry in "${PLUGINS[@]}"; do
+  name="${entry##*/}"
+  src="/opt/plugins/$entry"
+  dst="/opt/data/plugins/$name"
+  docker exec -u hermes "$container" test -f "$src/plugin.yaml" || {
+    echo "configure: plugin source $src not found in the container (is plugins/ mounted?)" >&2
+    exit 1
+  }
+  if ! docker exec -u hermes "$container" diff -rq -x __pycache__ "$src" "$dst" >/dev/null 2>&1; then
+    docker exec -u hermes "$container" sh -c \
+      'set -e; rm -rf "$2" "$2.new"; mkdir -p "$(dirname "$2")"; cp -r "$1" "$2.new"; rm -rf "$2.new/__pycache__"; mv "$2.new" "$2"' \
+      sh "$src" "$dst" || {
+        echo "configure: failed to install plugin $name" >&2
+        exit 1
+      }
+    plugins_changed=true
+    echo "configure: installed plugin $name"
+  fi
+done
+
 # One "key<TAB>value" per line. Values are YAML literals.
 # platform_hints.discord is appended to Hermes's built-in Discord hint and is
 # frozen into each session's system prompt: a change shows up from the next
@@ -63,7 +92,8 @@ providers.exaone	{api: "https://api.exaone.ai/v1", key_env: EXAONE_API_KEY, tran
 fallback_providers	[{provider: exaone, model: k-exaone_v2.5}]
 mcp_servers.planner	{command: uv, args: [run, --frozen, --no-dev, python, -m, planner.server], cwd: /opt/mcp/planner, connect_timeout: 120, timeout: 60, env: {NOTION_TOKEN: "${NOTION_TOKEN}", PLANNER_CONFIG: /opt/data/planner/planner.yaml, GOOGLE_TOKEN_FILE: /opt/data/planner/google_token.json, UV_PROJECT_ENVIRONMENT: /opt/data/planner/.venv, UV_CACHE_DIR: /opt/data/.cache/uv, UV_PYTHON_DOWNLOADS: never}}
 platform_toolsets.discord	[memory, session_search, planner]
-platform_hints.discord	{append: "Reply formatting (the user reads on a phone):\n- Lead with the answer in one or two sentences.\n- Short answers are plain sentences without headings. Use `## ` or `### ` headings only when a reply has several sections; `####` and `---` do not render.\n- For a comparison or a list of items, write one `**name**` line per item followed by short `- label: value` lines. Never use a table.\n- For schedules and timelines, write one line per entry as `HH:MM~HH:MM title` in time order. Copy dates and times exactly as tool results give them.\n- Keep each bullet to one line and each paragraph to three sentences or fewer.\n- Put side notes (assumptions, caveats) on a `-# ` line. Put commands and IDs in backticks, code in fenced blocks with a language tag."}
+platform_hints.discord	{append: "Reply formatting (the user reads on a phone):\n- Lead with the answer in one or two sentences.\n- Structured replies (schedules, task lists, comparisons, status reports) are shown as a card: start them with a `## ` title line, optionally with one fitting emoji, and use `### ` for sections. A plain conversational reply has no heading and stays a normal message. Do not use `####` or deeper headings.\n- For a comparison or a list of items, write one `**name**` line per item followed by short `- label: value` lines.\n- For schedules and timelines, write one line per entry as `HH:MM~HH:MM title` in time order. Copy dates and times exactly as tool results give them.\n- Keep each bullet to one line and each paragraph to three sentences or fewer.\n- Put side notes (assumptions, caveats) on a `-# ` line. Put commands and IDs in backticks, code in fenced blocks with a language tag."}
+display.platforms.discord.tool_progress	off
 EOF
 )
 
@@ -72,6 +102,17 @@ config_hash() {
 }
 
 before=$(config_hash)
+
+# Enable plugins before SETTINGS: `plugins enable` may touch saved toolset
+# lists, and SETTINGS (platform_toolsets.*) must have the last word.
+for entry in "${PLUGINS[@]}"; do
+  name="${entry##*/}"
+  out=$(docker exec "$container" hermes plugins enable "$name" 2>&1) || {
+    echo "$out" >&2
+    echo "configure: failed to enable plugin $name" >&2
+    exit 1
+  }
+done
 
 while IFS=$'\t' read -r key value; do
   [[ -z "$key" ]] && continue
@@ -90,9 +131,13 @@ done <<<"$SETTINGS"
 
 after=$(config_hash)
 
-if [[ "$before" == "$after" ]]; then
+if [[ "$before" == "$after" ]] && ! $plugins_changed; then
   echo "configure: no changes"
 else
-  echo "configure: config.yaml changed, restarting gateway"
+  if [[ "$before" != "$after" ]]; then
+    echo "configure: config.yaml changed, restarting gateway"
+  else
+    echo "configure: plugins changed, restarting gateway"
+  fi
   docker exec "$container" hermes gateway restart
 fi

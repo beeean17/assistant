@@ -26,3 +26,21 @@ jobs:
         run: uv sync --frozen
       - name: Test
         run: uv run --frozen pytest -q
+
+  discord-cards:
+    name: discord-cards plugin tests
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: plugins/discord-cards
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.13.5"
+          enable-cache: true
+          cache-dependency-glob: plugins/discord-cards/uv.lock
+      - name: Install (locked)
+        run: uv sync --frozen
+      - name: Test
+        run: uv run --frozen pytest -q

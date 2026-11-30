@@ -12,6 +12,7 @@ services:
     volumes:
       - ${DATA_DIR:?DATA_DIR must be set in deploy/.env}:/opt/data
       - ../mcp:/opt/mcp:ro           # MCP servers, bind-mounted until the 고정 stage bakes them in
+      - ../plugins:/opt/plugins:ro   # Hermes plugins; configure.sh copies them into /opt/data/plugins
     environment:
       TZ: Asia/Seoul                 # log timestamps, child processes
       HERMES_TIMEZONE: Asia/Seoul    # agent clock and cron schedules
