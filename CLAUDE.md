@@ -27,6 +27,7 @@
 ## 코드 규칙
 
 - Python, MCP 하나당 `mcp/<name>/`의 독립 uv 프로젝트(`package = false`, `python -m <name>.server`로 실행). MCP Python SDK 2.x의 `MCPServer` stdio 서버. 예상한 실패는 `ToolError`로 돌려준다.
+- Hermes 플러그인은 `plugins/<name>/`의 uv 프로젝트로 두고, 플러그인 패키지는 그 안의 `<package>/`에 둔다. Hermes 프로세스 안에서 이미지의 패키지로 돌므로 의존성을 추가하지 않고, `pyproject.toml`의 버전을 이미지와 맞춘다. Hermes 내부 메서드를 감쌀 때는 없으면 스스로 꺼지게 하고 원래 동작으로 되돌아가게 한다.
 - 서버 진입점은 얇게 두고, 배치 알고리즘 같은 로직은 순수 함수 모듈로 분리해 pytest로 테스트한다.
 - 시각은 항상 timezone-aware(`Asia/Seoul`)로 다룬다. 자정을 넘는 하루(예: 08:30~01:00), 주 경계(월요일 시작), 블록 분할, 시간 부족 표시는 테스트로 고정한다.
 - 외부 API(Notion, Google)는 얇은 클라이언트 계층 뒤에 두고, 테스트에서는 가짜 구현으로 바꾼다. 테스트가 실제 계정에 쓰지 않게 한다.
@@ -39,6 +40,7 @@
 
 ## 명령
 
+- discord-cards 테스트: `cd plugins/discord-cards && uv run pytest`. 서버 확인 절차: `docs/setup/04-discord-cards.md`.
 - planner 테스트: `cd mcp/planner && uv run pytest`. 의존성을 바꾸면 `uv.lock`도 커밋한다(배포는 `--frozen`).
 - planner 서버 적용 절차: `docs/setup/03-planner.md`.
 - 로컬 확인(데스크톱도 x86_64): 저장소 밖 임시 디렉터리를 `DATA_DIR`로 둔 env 파일을 만들고

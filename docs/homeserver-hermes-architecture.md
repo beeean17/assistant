@@ -346,31 +346,56 @@ LLM은 자연어 해석, 소요 시간 추정, 우선순위 판단, 프로젝트
 
 ## Discord 출력 형식
 
-Discord 메시지는 Hermes 내장 Discord 어댑터가 보낸다. 어댑터가 이미 하는 변환 위에 프롬프트 규칙만 얹어 형식을 맞춘다.
+Discord 메시지는 Hermes 내장 Discord 어댑터가 보낸다. 구조가 있는 최종 답변은 `discord_cards` 플러그인이 카드(Components V2)로 바꿔 보내고, 나머지는 어댑터가 일반 메시지로 보낸다.
 
 **어댑터가 하는 일** (`v0.23.2` 소스 확인)
 
 - 시스템 프롬프트에 Discord 힌트를 넣는다. 표를 쓰지 말고 목록을 쓰라는 내용이 들어 있다.
 - 답에 표가 있으면 행마다 굵은 제목과 목록으로 바꿔 보낸다. 코드 블록 안은 건드리지 않는다.
 - 2,000자를 넘는 답은 코드 블록과 링크가 깨지지 않게 나눠 보낸다.
+- 답변을 카드로 보내는 기능은 없다.
 
-**저장소가 얹는 것**
+**카드 플러그인** (`plugins/discord-cards/`)
 
-- `platform_hints.discord`의 `append`에 형식 규칙을 적는다. 기본 힌트 뒤에 붙는다. 값은 `deploy/hermes/configure.sh`에 둔다.
-- 규칙은 아래와 같다. 폰에서 읽는 것을 기준으로 한다.
+- Hermes는 플러그인의 플랫폼 핸들러에 살아 있는 어댑터 객체를 넘긴다. 플러그인은 그 객체의 `send`, `_resolve_channel`, `format_message`를 감싼다. 나누기, 답장 참조, 메시지 기록은 어댑터가 그대로 한다.
+- 카드로 보내는 조건은 코드가 판단한다. 둘 다 만족해야 한다.
+  - 최종 답변이다(Hermes가 `notify` 표시를 붙인 전송). 도구 진행 줄, 승인 질문, 중간 메시지는 대상이 아니다.
+  - 구조가 있다: 1~3단계 제목, 표, 또는 `HH:MM~HH:MM`으로 시작하는 줄이 둘 이상.
+- 변환 규칙은 아래와 같다. 그 밖의 Markdown(목록, 인용, 코드 블록, 굵은 글씨)은 원문 그대로 넘기고 Discord가 그린다.
+
+| 답변의 요소 | 카드에서 |
+| --- | --- |
+| 제목 `#`, `##` | `##` 제목 |
+| 제목 `###` | `###` 제목. 앞에 구분선을 넣어 절을 나눈다 |
+| 제목 `####` 이하 | 굵은 글씨 (Discord는 세 단계만 그린다) |
+| 구분선 `---` | 카드 구분선 |
+| 표 (3열 이상) | 행마다 굵은 이름 한 줄과 `라벨 **값**` 줄. 길면 `- 라벨: 값` 목록 |
+| 표 (2열) | `- **이름**: 값` 목록 |
+| 줄 맨 앞의 `HH:MM~HH:MM` | 인라인 코드로 감싸 시각을 맞춘다 |
+
+- 카드 한 장의 한도는 글자 4,000자, 구성 요소 40개다. 넘으면 일반 메시지로 보낸다.
+- 카드를 만들거나 보내다 실패하면 어댑터의 원래 방식(일반 메시지)으로 보낸다. Discord가 카드를 거절한 경우에만 다시 보내고, 연결 오류는 어댑터의 재시도에 맡긴다. 같은 답이 두 번 가지 않게 하기 위해서다.
+- 포럼 채널은 어댑터의 원래 경로를 쓴다.
+- 감싸는 메서드는 Hermes 내부 구현이다. 플러그인은 연결할 때 메서드가 있는지 확인하고, 없으면 아무것도 바꾸지 않고 경고만 남긴다. Hermes 버전을 올릴 때는 [확인 절차](setup/04-discord-cards.md)를 다시 한다.
+- 플러그인은 Hermes 프로세스 안에서 이미지에 들어 있는 `discord.py`와 `markdown-it-py`를 쓴다. 서버에 따로 설치하지 않는다. `configure.sh`가 `plugins/discord-cards/discord_cards/`를 `/opt/data/plugins/discord_cards`로 복사하고 `hermes plugins enable`로 켠다.
+
+**프롬프트와 표시 설정** (`deploy/hermes/configure.sh`)
+
+- `platform_hints.discord`의 `append`에 형식 규칙을 적는다. 기본 힌트 뒤에 붙는다.
   - 답을 먼저 한두 문장으로 쓴다.
-  - 짧은 답에는 제목을 쓰지 않는다. 여러 절이 있을 때만 `##`, `###`를 쓴다. `####`와 `---`는 Discord가 그리지 않는다.
+  - 일정, 할 일 목록, 비교, 상태 보고처럼 구조가 있는 답은 `##` 제목 줄로 시작하고 절은 `###`로 나눈다. 대화형 답에는 제목을 쓰지 않는다.
   - 비교나 항목 목록은 항목마다 굵은 이름 한 줄과 `- 라벨: 값` 줄로 쓴다.
   - 일정은 한 줄에 하나씩 `HH:MM~HH:MM 제목`으로 시간순으로 쓴다. 날짜와 시각은 도구 결과를 그대로 옮긴다.
   - 목록 항목은 한 줄, 문단은 세 문장 이하로 쓴다.
   - 가정이나 주의 같은 부가 내용은 `-# ` 줄(작은 글씨)에 쓴다.
 - cron이 Discord로 보내는 메시지에도 같은 힌트가 들어간다.
 - 힌트는 세션의 시스템 프롬프트에 고정된다. 규칙을 바꾸면 새 세션(`/new`)부터 적용된다.
+- `display.platforms.discord.tool_progress`를 끈다. 답변 앞에 따로 뜨던 도구 진행 줄(`⚙️ …`)이 나오지 않는다.
 
 **하지 않는 것**
 
-- 별도 포매터(플러그인의 `transform_llm_output` 훅)는 만들지 않는다. 표 변환은 어댑터가 이미 한다. 힌트로 안 잡히는 형식이 반복되면 그때 다시 본다.
-- Components V2(카드, 구분선)는 쓰지 않는다. 어댑터가 답변을 일반 메시지로만 보내므로 어댑터를 포크해야 한다.
+- 카드에 버튼을 넣지 않는다. 승인 질문 버튼은 미결정 사항의 `clarify` 툴셋으로 다룬다.
+- 플러그인의 `transform_llm_output` 훅은 쓰지 않는다. 문자열만 바꿀 수 있어 카드를 만들 수 없다.
 
 ## 메모리
 
@@ -397,11 +422,13 @@ assistant/
 ├─ mcp/
 │  ├─ planner/        # uv 프로젝트: planner/(server.py, days.py, notion.py, gcal.py …), tests/
 │  └─ jobs/
+├─ plugins/
+│  └─ discord-cards/  # uv 프로젝트: discord_cards/(render.py, view.py, wiring.py), tests/
 └─ deploy/
    ├─ compose.yaml    # hermes, camofox
    ├─ Dockerfile      # FROM nousresearch/hermes-agent + mcp/
    ├─ .env.example
-   ├─ hermes/configure.sh  # 저장소가 관리하는 Hermes 설정 (hermes config set), MCP 의존성 설치
+   ├─ hermes/configure.sh  # 저장소가 관리하는 Hermes 설정 (hermes config set), MCP 의존성 설치, 플러그인 복사·활성화
    └─ planner.yaml.example
 .github/workflows/ci.yml   # pytest (서버에는 접근하지 않음)
 ```
@@ -472,7 +499,7 @@ assistant/
 - [x] **Notion**: Projects·Milestones·Tasks·Jobs DB 생성, integration 토큰 발급·공유 ([절차](setup/02-notion.md)) — 2026-11-20 완료 (토큰 동작은 planner MCP v1에서 확인)
 - [x] **Google**: Cloud 프로젝트, Calendar API, OAuth 클라이언트(데스크톱 앱, 프로덕션 게시), 캘린더 4개 생성, 토큰 발급 — 2026-11-26 완료
 - [ ] **planner MCP v1**: `list/add/update/complete_task`, `get_day`, `find_free_slots`, GitHub Actions CI(pytest), Discord `platform_toolsets` 제한(planner MCP·메모리·세션 검색만) — 2026-11-26 완료 ([확인](setup/03-planner.md))
-- [ ] **Discord 출력 형식**: `platform_hints.discord`에 형식 규칙 추가, 며칠 써 본 뒤 규칙 조정
+- [ ] **Discord 출력 형식**: `platform_hints.discord` 형식 규칙, `discord_cards` 플러그인(구조가 있는 최종 답변을 카드로 전송), 도구 진행 줄 끄기 ([확인](setup/04-discord-cards.md)). 며칠 써 본 뒤 규칙 조정
 - [ ] **planner MCP 프로젝트 v1**: `list/add/update_project`, `add/update_milestone`, `sync_project_calendar`, Task의 단계 연결
 - [ ] **planner MCP v2**: `propose_plan`, `apply_plan`, 22:30·08:00 cron
 - [ ] **planner MCP v3**: `reschedule`, `revert_plan`, 자동 반영, 주간 계획 cron
@@ -527,3 +554,6 @@ assistant/
 | 2026-11-20 | 주간 시간 배분, Task 선행 관계, 정체 감지, 프로젝트 기록은 보류한다 | 배치 기준을 바꾸거나 관리 부담이 늘어난다. 1\~2주 써 본 뒤 다시 본다 |
 | 2026-11-30 | Discord 출력 형식은 `platform_hints.discord`에 규칙을 덧붙여 맞춘다. 포매터 플러그인과 Components V2는 만들지 않는다 | Hermes 어댑터가 이미 표를 목록으로 바꾸고 표 금지 힌트를 준다. Components V2는 어댑터를 포크해야 한다 |
 | 2026-11-30 | Discord 출력 형식을 운영 cron보다 먼저 진행한다 | 설정 한 줄이라 작고, 매일 읽는 답의 형식이 바로 나아진다 |
+| 2026-11-30 | 구조가 있는 최종 답변을 `discord_cards` 플러그인으로 카드(Components V2)로 보낸다. 같은 날의 "Components V2는 만들지 않는다"는 결정을 바꾼다 | 힌트만으로는 출력이 기존과 거의 같았다. Hermes가 플러그인에 어댑터 객체를 넘기므로 포크 없이 전송 경로를 감쌀 수 있고, 이미지의 discord.py 2.7.1이 Components V2를 지원한다 |
+| 2026-11-30 | 카드 플러그인은 어댑터의 내부 메서드를 감싸고, 실패하면 일반 메시지로 보낸다 | 공개된 플러그인 API에는 답변 전송을 바꾸는 지점이 없다. Hermes 버전은 Dockerfile에 고정되어 있고, 메서드가 없으면 플러그인이 스스로 꺼진다 |
+| 2026-11-30 | Discord의 도구 진행 줄을 끈다 | 답변 앞에 내부 도구 이름이 따로 떠서 읽기 어렵다 |

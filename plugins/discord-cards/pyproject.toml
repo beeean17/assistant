@@ -1,0 +1,28 @@
+[project]
+name = "discord-cards"
+version = "0.1.0"
+description = "Hermes plugin: send structured Discord replies as Components V2 cards"
+requires-python = ">=3.13"
+# The plugin runs inside the Hermes process and uses the packages of the
+# Hermes image (deploy/Dockerfile pins the version). Nothing is installed on
+# the server from this file; these pins only make local tests match the image.
+dependencies = [
+    "markdown-it-py==4.2.0",
+    "discord.py==2.7.1",
+]
+
+[tool.uv]
+# Not built: discord_cards/ is copied into /opt/data/plugins by configure.sh.
+package = false
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.0.0",
+]

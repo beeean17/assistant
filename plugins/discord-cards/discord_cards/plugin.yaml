@@ -1,0 +1,4 @@
+name: discord_cards
+version: 0.1.0
+description: "Send structured final replies on Discord as Components V2 cards (plain text fallback)."
+author: "assistant repo"
