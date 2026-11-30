@@ -1,6 +1,6 @@
 # 진행 상황
 
-최종 수정 2026-11-26. 다른 기기나 새 세션에서 이어 갈 때 이 문서부터 읽는다. 설계의 원본은 [homeserver-hermes-architecture.md](homeserver-hermes-architecture.md)이고, 이 문서는 "지금 어디까지 왔고 다음에 무엇을 하는지"만 적는다. 단계가 끝날 때마다 갱신한다.
+최종 수정 2026-11-30. 다른 기기나 새 세션에서 이어 갈 때 이 문서부터 읽는다. 설계의 원본은 [homeserver-hermes-architecture.md](homeserver-hermes-architecture.md)이고, 이 문서는 "지금 어디까지 왔고 다음에 무엇을 하는지"만 적는다. 단계가 끝날 때마다 갱신한다.
 
 ## 한눈에 보기
 
@@ -12,6 +12,7 @@
 | Notion | 완료 (2026-11-20) | PR #8, #10. Hermes Assistant 워크스페이스, integration 연결 |
 | Google | 완료 (2026-11-26) | 캘린더 4개(모두 새 캘린더), 토큰 서버 배치 |
 | planner MCP v1 | 완료 (2026-11-26) | PR #13, #14. 서버 배포, Discord에서 도구 6개 동작 확인 |
+| Discord 출력 형식 | 진행 중 | `feat/discord-format`. `platform_hints.discord`에 형식 규칙 추가. 배포 후 Discord에서 확인 |
 | 운영 cron | 대기 | **2026-12-15 전**에 해야 함 (EXAONE 키 2026-12-20 만료) |
 | 그 뒤 단계 | 대기 | 아래 "앞으로 할 일" |
 
@@ -27,7 +28,7 @@
 
 **외부 서비스**
 
-- ChatGPT Plus(`openai-codex`) 로그인 완료. 사용 가능 모델 목록은 `hermes-notes.md`. **2026-11-26 현재 Plus 구독이 끊겨 있다(재구독 검토 중).** 그래서 모든 대화가 K-EXAONE fallback으로 처리된다(`model entitlement`). 의도한 상태다.
+- ChatGPT Plus(`openai-codex`) 로그인 완료. 사용 가능 모델 목록은 `hermes-notes.md`. 2026-11-30 현재 모든 대화가 GPT(`openai-codex`)로 처리된다. 2026-11-26에는 구독이 끊겨 K-EXAONE fallback으로 처리된 적이 있다(`model entitlement`).
 - K-EXAONE 키 2026-11-20 발급 → **2026-12-20 만료**. 학습 활용 동의 설정은 확인하지 못함.
 - Notion: [비서](https://app.notion.com/p/41da70a526e78172bef2d121718492b8) 페이지 아래 Projects·Milestones·Tasks·Jobs. ID는 [setup/02-notion.md](setup/02-notion.md).
 - Google Cloud: Calendar API 사용, 동의 화면 **프로덕션**(미인증, 범위 `calendar.events`), 데스크톱 앱 클라이언트 JSON 받음(사용자 데스크톱에 보관, 저장소 밖). 캘린더 고정·계획·프로젝트·마감은 모두 새 캘린더(기본 캘린더 아님)이고 ID는 서버 `planner.yaml`에만 있다.
@@ -37,14 +38,14 @@
 
 | 브랜치 | 내용 |
 | --- | --- |
-| `main` | PR #13까지 반영 |
-| `fix/configure-wait` | `configure.sh` 컨테이너 준비 대기 + 이 문서 갱신. PR #14 |
+| `main` | PR #14까지 반영 |
+| `feat/discord-format` | Discord 형식 규칙(`platform_hints.discord`)과 설계 문서 절 |
 | `docs/inbox` | 다른 세션이 작업 중인 자료 수집(inbox MCP) 설계. PR #9, 아직 열림 |
 | `gh-pages` | Google 브랜딩용 페이지 두 장 |
 
 ## 지금 할 일 (순서대로)
 
-1. **PR #14 머지.** 다음 배포 때 `configure.sh`가 권한 오류 없이 지나가는지 본다.
+1. **Discord 출력 형식 배포·확인.** `feat/discord-format`을 머지하고 배포한다. `configure.sh`가 `platform_hints.discord`를 경고 없이 저장하는지 보고, Discord에서 `/new` 뒤 비교 질문과 일정 질문으로 형식을 확인한다. 며칠 써 본 뒤 규칙을 조정한다. PR #14 뒤 첫 배포라 `configure.sh`가 권한 오류 없이 지나가는지도 함께 본다.
 2. **운영 cron (2026-12-15 전).** 아래 "앞으로 할 일" 1번.
 3. **inbox 결정:** PR #9(자료 수집 설계)를 머지할지, inbox MCP를 planner 프로젝트 v1 앞으로 당길지 정한다. 미결정 사항에 "Google 단계가 끝날 때" 정하기로 되어 있다.
 
@@ -65,7 +66,7 @@
 - 채용 공고 소스: jobs MCP 전
 - K-EXAONE 도구 호출 안정성: jobs 단계에서 테스트
 - `planner.yaml` 실제 값: 예시 값으로 시작, 2주 뒤 조정
-- K-EXAONE 학습 활용 동의 설정 확인: 2026-12-20 키 교체 전. GPT 구독이 끊긴 동안은 모든 대화가 K-EXAONE으로 가므로 앞당겨 확인하는 게 좋다
+- K-EXAONE 학습 활용 동의 설정 확인: 2026-12-20 키 교체 전
 
 ## 알려진 문제와 주의
 

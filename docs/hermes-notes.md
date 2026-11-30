@@ -49,10 +49,17 @@
 | 플랫폼별 MCP 범위 | `platform_toolsets.<platform>` 목록에 MCP 서버 이름이 하나도 없으면 활성 서버 전부, 이름이 있으면 그 서버만, `no_mcp`면 없음. 빈 목록 `[]`은 MCP도 없음 | /reference/toolsets-reference |
 | MCP Python SDK | `mcp` 2.x에서 FastMCP가 `MCPServer`로 바뀌었다(`from mcp.server.mcpserver import MCPServer`). `@server.tool()`, `server.run("stdio")`, 예상한 실패는 `ToolError` | 설치된 `mcp` 2.3.0 소스 |
 | Notion API | 최신 버전 `2026-03-11`(2025-09-03 이후 유일). 데이터 소스 조회 `POST /v1/data_sources/{id}/query`, 스키마 `GET /v1/data_sources/{id}`(status `options`·`groups[].option_ids`), 페이지 생성 parent `{"type": "data_source_id", ...}`. `archived`는 `in_trash`로 바뀜. 다음 버전은 Markdown v2가 기본이 될 예정 | developers.notion.com/reference/changes-by-version, /reference/post-page (2026-11-22) |
+| Discord 기본 힌트 | 어댑터가 시스템 프롬프트에 넣는다. 표는 지원하지 않으니 목록이나 라벨 줄을 쓰라는 것과, 파일은 답에 `MEDIA:/절대경로`를 적어 보낸다는 내용이다 | 저장소 `plugins/platforms/discord/adapter_hint.py` (`v0.23.2`, 2026-11-30) |
+| `platform_hints.<platform>` | `{append: 글}`은 기본 힌트 뒤에 덧붙이고 `{replace: 글}`은 바꾼다. 문자열만 쓰면 append다. cron이 그 플랫폼으로 보낼 때도 적용된다. 이어지는 세션은 저장된 시스템 프롬프트를 그대로 쓰므로 새 세션부터 반영된다 | 저장소 `hermes_cli/config_defaults.py`, `agent/system_prompt.py`, `agent/prompt_refresh.py` (`v0.23.2`, 2026-11-30) |
+| Discord 출력 변환 | `format_message`가 GFM 표를 굵은 제목 + `•` 목록으로 바꾼다(코드 블록 안은 그대로). 2,000자 초과는 `truncate_message`가 코드 펜스·링크를 지키며 나눈다. 답변을 임베드나 Components V2로 보내는 코드는 없다 | 저장소 `plugins/platforms/discord/adapter.py`, `gateway/platforms/helpers.py` (`v0.23.2`, 2026-11-30) |
+| 플러그인 출력 훅 | `ctx.register_hook("transform_llm_output", fn, hold_stream=True)`로 최종 답변 문자열을 바꿀 수 있고, `ctx.register_system_prompt_section`으로 프롬프트 절을 넣을 수 있다. 지금은 쓰지 않는다 | 저장소 `hermes_cli/plugins_context.py`, `hermes_cli/plugins_dispatch.py` (`v0.23.2`, 2026-11-30) |
+| `hermes config set` 값 파싱 | 값이 `{`나 `[`로 시작하면 YAML로 파싱해 dict·list로 저장한다. 기본값이 빈 dict인 키(`platform_hints`) 아래 경로는 알려진 키로 통과한다 | 저장소 `hermes_cli/config.py` (`v0.23.2`, 2026-11-30) |
+| Discord 버튼 | `clarify` 도구(툴셋 `clarify`)의 선택지는 버튼으로 나온다. 위험 명령 승인과 `/new` 같은 확인도 버튼이다. MCP 도구 결과를 버튼으로 그리는 방법은 문서에 없다 | /user-guide/messaging/discord, /reference/toolsets-reference (최신 문서, 2026-11-30. `v0.23.2` 동작은 확인하지 않음) |
 
 ## 구현할 때 확인할 것
 
 - [ ] `HERMES_TIMEZONE=Asia/Seoul`이 cron 일정에 실제로 적용되는지 (첫 cron을 만들 때 다음 실행 시각으로 확인)
 - [ ] K-EXAONE 도구 호출(`tools` 인자) 지원 여부와 안정성
 - [ ] 키 만료 알림 같은 일회성·간격 cron을 어떤 형식으로 만드는지
+- [ ] `platform_hints.discord`가 서버 `hermes config set`에서 경고 없이 저장되고, 새 세션 답에 규칙이 반영되는지 (배포 후 Discord에서 확인)
 - [ ] Google OAuth "프로덕션" 게시 상태에서 refresh token이 만료되지 않는지 (Google 공식 문서)

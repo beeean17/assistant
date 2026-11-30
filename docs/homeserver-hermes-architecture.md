@@ -344,6 +344,34 @@ LLM은 자연어 해석, 소요 시간 추정, 우선순위 판단, 프로젝트
 - cron은 게이트웨이가 60초마다 확인해 실행하므로 게이트웨이가 항상 떠 있어야 한다.
 - 각 cron 작업은 `enabled_toolsets`로 필요한 도구만 연다. 공고 페이지에 섞인 지시문이 일정이나 Notion을 건드리지 못하게 하기 위해서다.
 
+## Discord 출력 형식
+
+Discord 메시지는 Hermes 내장 Discord 어댑터가 보낸다. 어댑터가 이미 하는 변환 위에 프롬프트 규칙만 얹어 형식을 맞춘다.
+
+**어댑터가 하는 일** (`v0.23.2` 소스 확인)
+
+- 시스템 프롬프트에 Discord 힌트를 넣는다. 표를 쓰지 말고 목록을 쓰라는 내용이 들어 있다.
+- 답에 표가 있으면 행마다 굵은 제목과 목록으로 바꿔 보낸다. 코드 블록 안은 건드리지 않는다.
+- 2,000자를 넘는 답은 코드 블록과 링크가 깨지지 않게 나눠 보낸다.
+
+**저장소가 얹는 것**
+
+- `platform_hints.discord`의 `append`에 형식 규칙을 적는다. 기본 힌트 뒤에 붙는다. 값은 `deploy/hermes/configure.sh`에 둔다.
+- 규칙은 아래와 같다. 폰에서 읽는 것을 기준으로 한다.
+  - 답을 먼저 한두 문장으로 쓴다.
+  - 짧은 답에는 제목을 쓰지 않는다. 여러 절이 있을 때만 `##`, `###`를 쓴다. `####`와 `---`는 Discord가 그리지 않는다.
+  - 비교나 항목 목록은 항목마다 굵은 이름 한 줄과 `- 라벨: 값` 줄로 쓴다.
+  - 일정은 한 줄에 하나씩 `HH:MM~HH:MM 제목`으로 시간순으로 쓴다. 날짜와 시각은 도구 결과를 그대로 옮긴다.
+  - 목록 항목은 한 줄, 문단은 세 문장 이하로 쓴다.
+  - 가정이나 주의 같은 부가 내용은 `-# ` 줄(작은 글씨)에 쓴다.
+- cron이 Discord로 보내는 메시지에도 같은 힌트가 들어간다.
+- 힌트는 세션의 시스템 프롬프트에 고정된다. 규칙을 바꾸면 새 세션(`/new`)부터 적용된다.
+
+**하지 않는 것**
+
+- 별도 포매터(플러그인의 `transform_llm_output` 훅)는 만들지 않는다. 표 변환은 어댑터가 이미 한다. 힌트로 안 잡히는 형식이 반복되면 그때 다시 본다.
+- Components V2(카드, 구분선)는 쓰지 않는다. 어댑터가 답변을 일반 메시지로만 보내므로 어댑터를 포크해야 한다.
+
 ## 메모리
 
 Hermes 기본 메모리로 시작하고, 부족할 때만 외부 제공자를 붙인다.
@@ -444,6 +472,7 @@ assistant/
 - [x] **Notion**: Projects·Milestones·Tasks·Jobs DB 생성, integration 토큰 발급·공유 ([절차](setup/02-notion.md)) — 2026-11-20 완료 (토큰 동작은 planner MCP v1에서 확인)
 - [x] **Google**: Cloud 프로젝트, Calendar API, OAuth 클라이언트(데스크톱 앱, 프로덕션 게시), 캘린더 4개 생성, 토큰 발급 — 2026-11-26 완료
 - [ ] **planner MCP v1**: `list/add/update/complete_task`, `get_day`, `find_free_slots`, GitHub Actions CI(pytest), Discord `platform_toolsets` 제한(planner MCP·메모리·세션 검색만) — 2026-11-26 완료 ([확인](setup/03-planner.md))
+- [ ] **Discord 출력 형식**: `platform_hints.discord`에 형식 규칙 추가, 며칠 써 본 뒤 규칙 조정
 - [ ] **planner MCP 프로젝트 v1**: `list/add/update_project`, `add/update_milestone`, `sync_project_calendar`, Task의 단계 연결
 - [ ] **planner MCP v2**: `propose_plan`, `apply_plan`, 22:30·08:00 cron
 - [ ] **planner MCP v3**: `reschedule`, `revert_plan`, 자동 반영, 주간 계획 cron
@@ -460,6 +489,7 @@ assistant/
 | `planner.yaml`의 `project` 값: 모의 배치 범위, "빠듯" 기준 일수 | planner MCP 프로젝트 v2 전 (초기값), 2주 사용 후 조정 |
 | 채용 공고 소스: 대상 사이트와 키워드, 공식 API 제공 여부 | jobs MCP 전 |
 | K-EXAONE 학습 활용 동의 설정 확인 (마이 프로필 > 동의 및 알림 관리 > "(선택) 동의: AI 모델 학습 및 서비스 개선을 위한 이용 기록 분석"이 꺼져 있는지) | 다음 키 교체(2026-12-20) 전 |
+| 승인 질문을 버튼으로 받을지: `platform_toolsets.discord`에 `clarify` 툴셋을 추가하면 선택지가 버튼으로 나온다 | planner MCP v2 전 |
 | K-EXAONE 도구 호출 안정성: 실제 테스트 후 cron에 계속 쓸지. 2026-11-26 planner 확인에서 도구는 맞게 불렀지만, 답에서 자정을 넘는 빈 구간 끝(01:00)을 24:00으로 옮겨 적었다 | jobs MCP 단계에서 테스트 |
 
 ## 결정 기록
@@ -495,3 +525,5 @@ assistant/
 | 2026-11-20 | 프로젝트 분해는 `propose_breakdown` → 승인 → `apply_breakdown`으로 한다 | LLM이 추정한 단계와 소요 시간이 들어가므로 계획 초안과 같은 승인 흐름을 따른다 |
 | 2026-11-20 | 마감이 없는 Task는 단계 종료일, 없으면 프로젝트 종료일을 마감으로 쓴다 | 마감이 없으면 배치 순서를 정할 근거가 없다 |
 | 2026-11-20 | 주간 시간 배분, Task 선행 관계, 정체 감지, 프로젝트 기록은 보류한다 | 배치 기준을 바꾸거나 관리 부담이 늘어난다. 1\~2주 써 본 뒤 다시 본다 |
+| 2026-11-30 | Discord 출력 형식은 `platform_hints.discord`에 규칙을 덧붙여 맞춘다. 포매터 플러그인과 Components V2는 만들지 않는다 | Hermes 어댑터가 이미 표를 목록으로 바꾸고 표 금지 힌트를 준다. Components V2는 어댑터를 포크해야 한다 |
+| 2026-11-30 | Discord 출력 형식을 운영 cron보다 먼저 진행한다 | 설정 한 줄이라 작고, 매일 읽는 답의 형식이 바로 나아진다 |
