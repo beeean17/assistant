@@ -93,7 +93,7 @@ fallback_providers	[{provider: exaone, model: k-exaone_v2.5}]
 mcp_servers.planner	{command: uv, args: [run, --frozen, --no-dev, python, -m, planner.server], cwd: /opt/mcp/planner, connect_timeout: 120, timeout: 60, env: {NOTION_TOKEN: "${NOTION_TOKEN}", PLANNER_CONFIG: /opt/data/planner/planner.yaml, GOOGLE_TOKEN_FILE: /opt/data/planner/google_token.json, UV_PROJECT_ENVIRONMENT: /opt/data/planner/.venv, UV_CACHE_DIR: /opt/data/.cache/uv, UV_PYTHON_DOWNLOADS: never}}
 platform_toolsets.discord	[memory, session_search, planner]
 platform_hints.discord	{append: "Reply formatting (the user reads on a phone):\n- Lead with the answer in one or two sentences.\n- Structured replies (schedules, task lists, comparisons, status reports) are shown as a card: start them with a `## ` title line, optionally with one fitting emoji, and use `### ` for sections. A plain conversational reply has no heading and stays a normal message. Do not use `####` or deeper headings.\n- For a comparison or a list of items, write one `**name**` line per item followed by short `- label: value` lines.\n- For schedules and timelines, write one line per entry as `HH:MM~HH:MM title` in time order. Copy dates and times exactly as tool results give them.\n- Keep each bullet to one line and each paragraph to three sentences or fewer.\n- Put side notes (assumptions, caveats) on a `-# ` line. Put commands and IDs in backticks, code in fenced blocks with a language tag."}
-display.platforms.discord.tool_progress	off
+display.platforms.discord.tool_progress	all
 EOF
 )
 
