@@ -79,9 +79,12 @@ for entry in "${PLUGINS[@]}"; do
 done
 
 # One "key<TAB>value" per line. Values are YAML literals.
-# platform_hints.discord is appended to Hermes's built-in Discord hint and is
-# frozen into each session's system prompt: a change shows up from the next
-# new session (/new). Rules are described in the design doc (Discord 출력 형식).
+# platform_hints.discord replaces Hermes's built-in Discord hint (which says
+# tables are unsupported; the discord_cards plugin draws them) and keeps its
+# MEDIA instructions. It is frozen into each session's system prompt: a change
+# shows up from the next new session (/new). Rules are described in the design
+# doc (Discord 출력 형식). Re-check the built-in hint when upgrading Hermes.
+# `append: ""` clears the append text an earlier version of this file stored.
 SETTINGS=$(cat <<'EOF'
 model.provider	openai-codex
 model.default	gpt-6.2-sol
@@ -92,7 +95,7 @@ providers.exaone	{api: "https://api.exaone.ai/v1", key_env: EXAONE_API_KEY, tran
 fallback_providers	[{provider: exaone, model: k-exaone_v2.5}]
 mcp_servers.planner	{command: uv, args: [run, --frozen, --no-dev, python, -m, planner.server], cwd: /opt/mcp/planner, connect_timeout: 120, timeout: 60, env: {NOTION_TOKEN: "${NOTION_TOKEN}", PLANNER_CONFIG: /opt/data/planner/planner.yaml, GOOGLE_TOKEN_FILE: /opt/data/planner/google_token.json, UV_PROJECT_ENVIRONMENT: /opt/data/planner/.venv, UV_CACHE_DIR: /opt/data/.cache/uv, UV_PYTHON_DOWNLOADS: never}}
 platform_toolsets.discord	[memory, session_search, planner]
-platform_hints.discord	{append: "Reply formatting (the user reads on a phone):\n- Lead with the answer in one or two sentences.\n- Structured replies (schedules, task lists, comparisons, status reports) are shown as a card: start them with a `## ` title line, optionally with one fitting emoji, and use `### ` for sections. A plain conversational reply has no heading and stays a normal message. Do not use `####` or deeper headings.\n- For a comparison or a list of items, write one `**name**` line per item followed by short `- label: value` lines.\n- For schedules and timelines, write one line per entry as `HH:MM~HH:MM title` in time order. Copy dates and times exactly as tool results give them.\n- Keep each bullet to one line and each paragraph to three sentences or fewer.\n- Put side notes (assumptions, caveats) on a `-# ` line. Put commands and IDs in backticks, code in fenced blocks with a language tag."}
+platform_hints.discord	{replace: "You are in a Discord chat with your user, who reads on a phone. Discord renders standard markdown (bold, italic, code blocks, links). You can send media files natively: include MEDIA:/absolute/path/to/file in your response. Images (.png, .jpg, .webp) are sent as photo attachments, audio as file attachments. You can also include image URLs in markdown format ![alt](url) and they will be sent as attachments.\n\nReply formatting:\n- Lead with the answer in one or two sentences.\n- Structured replies (schedules, task lists, comparisons, status reports) are shown as a card: start them with a `## ` title line, optionally with one fitting emoji, and use `### ` for sections. A plain conversational reply has no heading and stays a normal message. Do not use `####` or deeper headings.\n- Markdown tables are supported and are drawn as aligned tables inside the card. Use a table for a schedule (a time column and a title column) and for a comparison (one row per item, one column per attribute). Keep cells short and use at most four columns; put longer text in sentences or bullets.\n- Copy dates and times exactly as tool results give them, and write time ranges as `HH:MM~HH:MM`.\n- Keep each bullet to one line and each paragraph to three sentences or fewer.\n- Put side notes (assumptions, caveats) on a `-# ` line. Put commands and IDs in backticks, code in fenced blocks with a language tag.", append: ""}
 display.platforms.discord.tool_progress	all
 EOF
 )
