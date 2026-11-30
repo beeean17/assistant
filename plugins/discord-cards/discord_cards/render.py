@@ -2,9 +2,11 @@
 
 Pure functions, no Discord imports. A card is a list of blocks: text (Discord
 renders Markdown inside it) and dividers. Only block structure is rewritten:
-headings open sections, rules become dividers, and tables and runs of
-time-range lines become aligned tables in a fixed-width code block (wide tables
-become labelled rows instead). Everything else is passed through as the source
+headings open sections, rules become dividers, and tables become aligned
+tables in a fixed-width code block (wide tables become labelled rows instead).
+A schedule (a run of time-range lines, or a table whose first column holds
+time ranges) is drawn as a day grid: one row per 30 minutes, with each entry
+filling the rows it spans. Everything else is passed through as the source
 text, so inline Markdown, lists and code fences reach Discord unchanged.
 """
 
@@ -26,6 +28,14 @@ MAX_COMPONENTS = 40
 MAX_TABLE_WIDTH = 40
 COLUMN_GAP = 2
 
+# Day grid: minutes per row, and the most rows one grid may have (24 hours).
+# A schedule that does not fit (overlapping entries, longer span) is written as
+# an aligned table instead.
+SLOT_MINUTES = 30
+MAX_GRID_ROWS = 48
+_DAY = 24 * 60
+_GRID_PREFIX_WIDTH = 8  # "HH:MM " + bar + " "
+
 # In the labelled-row fallback a row is written on one line when its
 # "label value" pairs fit this display width; otherwise as a bullet list.
 ROW_LINE_WIDTH = 44
@@ -35,6 +45,8 @@ _TIME_RANGE = re.compile(
     r"(?P<start>\d{1,2}:\d{2})[ \t]*[~\-–—][ \t]*(?P<end>\d{1,2}:\d{2})(?=\s|$)",
     re.MULTILINE,
 )
+
+_WHOLE_TIME_RANGE = re.compile(r"^\s*(\d{1,2}):(\d{2})\s*[~\-–—]\s*(\d{1,2}):(\d{2})\s*$")
 
 _parser = MarkdownIt("commonmark").enable("table")
 
@@ -182,7 +194,8 @@ def _mark_time_ranges(text: str) -> str:
 
 def _timeline_parts(text: str) -> list[tuple[str, bool]]:
     """Split text into (part, boxed): a run of two or more time-range lines
-    becomes an aligned two-column table, the rest stays text."""
+    becomes a day grid (or an aligned table when it does not fit a grid), the
+    rest stays text."""
     parts: list[tuple[str, bool]] = []
     plain: list[str] = []
     run: list[list[str]] = []
@@ -194,7 +207,7 @@ def _timeline_parts(text: str) -> list[tuple[str, bool]]:
             plain.clear()
 
     def end_run() -> None:
-        table = _aligned(run) if len(run) >= 2 else None
+        table = (_day_grid(run) or _aligned(run)) if len(run) >= 2 else None
         if table is None:
             plain.extend(run_source)
         else:
@@ -231,6 +244,11 @@ def _table(tokens: list) -> tuple[str, bool]:
             plain_rows[-1].append(_plain_tokens(cell.children or []))
     if not rows:
         return "", False
+    body = plain_rows[1:]
+    if body and all(row and _WHOLE_TIME_RANGE.match(row[0]) for row in body):
+        grid = _day_grid([[row[0], " · ".join(c for c in row[1:] if c)] for row in body])
+        if grid is not None:
+            return grid, True
     aligned = _aligned(plain_rows)
     if aligned is not None:
         return aligned, True
@@ -250,6 +268,89 @@ def _aligned(rows: list[list[str]]) -> str | None:
         for row in cells
     ]
     return "```\n" + "\n".join(lines) + "\n```"
+
+
+def _day_grid(entries: list[list[str]]) -> str | None:
+    """Entries ``[time range, title]`` in day order as a vertical time grid.
+
+    One row per SLOT_MINUTES. An entry fills the rows it spans (start rounded
+    down, end rounded up, at least one row); its first row carries the exact
+    start time and the title, its second row the exact range. Rows without an
+    entry are free time. Times run forward: a time earlier than the one before
+    it, or an end not after its start, is on the next day. Returns None when
+    the entries overlap or the grid would be too long.
+    """
+    spans: list[tuple[int, int, str, str]] = []  # (start, end, range label, title)
+    offset = 0
+    previous_start = -1
+    for time_range, title in entries:
+        match = _WHOLE_TIME_RANGE.match(time_range)
+        if not match:
+            return None
+        h1, m1, h2, m2 = (int(g) for g in match.groups())
+        if h1 > 24 or h2 > 24 or m1 > 59 or m2 > 59:
+            return None
+        start = h1 * 60 + m1 + offset
+        if start < previous_start:
+            offset += _DAY
+            start += _DAY
+        end = h2 * 60 + m2 + offset
+        if end <= start:
+            end += _DAY
+        previous_start = start
+        spans.append((start, end, f"{h1:02d}:{m1:02d}~{h2:02d}:{m2:02d}", title))
+    if not spans:
+        return None
+
+    first_slot = spans[0][0] // SLOT_MINUTES
+    last_slot = max(-(-end // SLOT_MINUTES) for _, end, _, _ in spans)
+    row_count = last_slot - first_slot
+    if row_count > MAX_GRID_ROWS:
+        return None
+    bars = ["·"] * row_count
+    labels = [""] * row_count
+    notes = [""] * row_count
+    taken = [False] * row_count
+    title_width = MAX_TABLE_WIDTH - _GRID_PREFIX_WIDTH
+    for start, end, label, title in spans:
+        top = start // SLOT_MINUTES - first_slot
+        bottom = max(-(-end // SLOT_MINUTES) - first_slot, top + 1)
+        if any(taken[top:bottom]):
+            return None  # overlapping entries cannot share one column
+        for row in range(top, bottom):
+            taken[row] = True
+            bars[row] = "┃"
+        labels[top] = _clock(start)
+        if bottom - top == 1:
+            bars[top] = "■"
+            notes[top] = _fit(title, title_width - len(label) - 1) + " " + label if title else label
+        else:
+            bars[top], bars[bottom - 1] = "┏", "┗"
+            notes[top] = _fit(title, title_width)
+            notes[top + 1] = label
+    lines = []
+    for row in range(row_count):
+        minute = (first_slot + row) * SLOT_MINUTES
+        label = labels[row] or (_clock(minute) if minute % 60 == 0 else "")
+        lines.append(f"{label:<5} {bars[row]} {_code_safe(notes[row])}".rstrip())
+    return "```\n" + "\n".join(lines) + "\n```"
+
+
+def _clock(minute: int) -> str:
+    minute %= _DAY
+    return f"{minute // 60:02d}:{minute % 60:02d}"
+
+
+def _fit(text: str, width: int) -> str:
+    """Cut text to a display width, marking the cut with an ellipsis."""
+    if _width(text) <= width:
+        return text
+    out = ""
+    for ch in text:
+        if _width(out + ch) > width - 1:
+            break
+        out += ch
+    return out.rstrip() + "…"
 
 
 def _labelled_rows(rows: list[list[str]]) -> str:
