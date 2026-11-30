@@ -99,42 +99,136 @@ def test_empty_input_gives_no_blocks():
     assert render_blocks("  \n\n ") == []
 
 
-# --- timelines -----------------------------------------------------------
+# --- schedules: day grid --------------------------------------------------
 
 
-def test_run_of_time_range_lines_becomes_an_aligned_table():
-    source = "12:00~13:00 점심  \n14:54 ~ 18:30 **빈 시간**\n19:30~01:00 빈 시간 (다음 날 새벽까지)"
+def grid(*lines):
+    return "```\n" + "\n".join(lines) + "\n```"
+
+
+def test_schedule_lines_become_a_day_grid_with_free_rows():
+    source = "12:00~13:00 점심  \n14:00 ~ 15:30 **회의**"
     assert texts(render_blocks(source)) == [
-        "```\n12:00~13:00  점심\n14:54~18:30  빈 시간\n19:30~01:00  빈 시간 (다음 날 새벽까지)\n```"
+        grid(
+            "12:00 ┏ 점심",
+            "      ┗ 12:00~13:00",
+            "13:00 ·",
+            "      ·",
+            "14:00 ┏ 회의",
+            "      ┃ 14:00~15:30",
+            "15:00 ┗",
+        )
     ]
 
 
-def test_timeline_is_divided_from_the_text_that_introduces_it():
-    source = "## 오늘 일정\n\n등록된 일정은 없어요.\n\n12:00~13:00 점심\n18:30~19:30 저녁\n\n-# 01:00은 다음 날 새벽"
+def test_schedule_table_with_a_time_column_becomes_a_day_grid():
+    source = "| 시간 | 일정 | 장소 |\n| --- | --- | --- |\n| 09:00~10:00 | **수업** | 공학관 |\n| 10:00~11:00 | 과제 |  |"
+    assert texts(render_blocks(source)) == [
+        grid(
+            "09:00 ┏ 수업 · 공학관",
+            "      ┗ 09:00~10:00",
+            "10:00 ┏ 과제",
+            "      ┗ 10:00~11:00",
+        )
+    ]
+
+
+def test_entry_past_midnight_keeps_running_into_the_next_day():
+    source = "22:30~23:00 정리\n23:00~01:00 과제"
+    assert texts(render_blocks(source)) == [
+        grid(
+            "22:30 ■ 정리 22:30~23:00",
+            "23:00 ┏ 과제",
+            "      ┃ 23:00~01:00",
+            "00:00 ┃",
+            "      ┗",
+        )
+    ]
+
+
+def test_entry_starting_after_midnight_follows_the_evening():
+    source = "23:30~00:30 과제\n00:30~01:00 정리"
+    assert texts(render_blocks(source)) == [
+        grid(
+            "23:30 ┏ 과제",
+            "00:00 ┗ 23:30~00:30",
+            "00:30 ■ 정리 00:30~01:00",
+        )
+    ]
+
+
+def test_times_off_the_half_hour_keep_their_exact_label():
+    source = "13:10~13:30 면담\n15:13~16:05 회의"
+    assert texts(render_blocks(source)) == [
+        grid(
+            "13:10 ■ 면담 13:10~13:30",
+            "      ·",
+            "14:00 ·",
+            "      ·",
+            "15:13 ┏ 회의",
+            "      ┃ 15:13~16:05",
+            "16:00 ┗",
+        )
+    ]
+
+
+def test_long_title_is_cut_to_the_grid_width():
+    source = "09:00~10:00 " + "가" * 30 + "\n10:00~10:30 " + "나" * 30
+    (text,) = texts(render_blocks(source))
+    lines = text.split("\n")[1:-1]
+    assert lines[0] == "09:00 ┏ " + "가" * 15 + "…"
+    assert lines[2] == "10:00 ■ " + "나" * 9 + "… 10:00~10:30"
+    assert all(len(line) + sum(ch >= "가" for ch in line) <= 40 for line in lines)
+
+
+def test_overlapping_entries_fall_back_to_an_aligned_table():
+    source = "09:00~10:00 A\n09:30~10:30 B"
+    assert texts(render_blocks(source)) == ["```\n09:00~10:00  A\n09:30~10:30  B\n```"]
+
+
+def test_entries_sharing_a_half_hour_slot_fall_back_to_an_aligned_table():
+    source = "12:00~12:10 A\n12:10~12:30 B"
+    assert texts(render_blocks(source)) == ["```\n12:00~12:10  A\n12:10~12:30  B\n```"]
+
+
+def test_schedule_longer_than_a_day_falls_back_to_an_aligned_table():
+    source = "08:00~09:00 A\n07:00~09:30 B"
+    assert texts(render_blocks(source)) == ["```\n08:00~09:00  A\n07:00~09:30  B\n```"]
+
+
+def test_impossible_clock_time_falls_back_to_an_aligned_table():
+    source = "25:00~26:00 A\n27:00~28:00 B"
+    assert texts(render_blocks(source)) == ["```\n25:00~26:00  A\n27:00~28:00  B\n```"]
+
+
+def test_schedule_is_divided_from_the_text_that_introduces_it():
+    source = "## 오늘 일정\n\n등록된 일정은 두 개예요.\n\n12:00~12:30 점심\n12:30~13:00 산책\n\n-# 01:00은 다음 날 새벽"
     assert render_blocks(source) == [
-        Text("## 오늘 일정\n등록된 일정은 없어요."),
+        Text("## 오늘 일정\n등록된 일정은 두 개예요."),
         Divider(),
-        Text("```\n12:00~13:00  점심\n18:30~19:30  저녁\n```\n\n-# 01:00은 다음 날 새벽"),
+        Text(grid("12:00 ■ 점심 12:00~12:30", "12:30 ■ 산책 12:30~13:00") + "\n\n-# 01:00은 다음 날 새벽"),
     ]
 
 
-def test_timeline_right_after_a_heading_gets_no_divider():
+def test_schedule_right_after_a_heading_gets_no_divider():
     assert render_blocks("## 오늘\n\n9:00~9:30 준비\n9:30~10:00 이동") == [
-        Text("## 오늘\n```\n9:00~9:30   준비\n9:30~10:00  이동\n```")
+        Text("## 오늘\n" + grid("09:00 ■ 준비 09:00~09:30", "09:30 ■ 이동 09:30~10:00"))
     ]
 
 
-def test_timeline_in_list_items_and_other_dashes():
-    source = "- 09:00-10:30 수업\n- 13:00–14:00 회의"
-    assert texts(render_blocks(source)) == ["```\n09:00~10:30  수업\n13:00~14:00  회의\n```"]
+def test_schedule_in_list_items_and_other_dashes():
+    source = "- 09:00-09:30 수업\n- 13:00–13:30 회의"
+    (text,) = texts(render_blocks(source))
+    assert text.split("\n")[1] == "09:00 ■ 수업 09:00~09:30"
+    assert text.split("\n")[-2] == "13:00 ■ 회의 13:00~13:30"
 
 
-def test_lines_around_a_timeline_run_stay_text():
-    source = "오전:\n09:00~10:00 수업\n10:00~11:00 과제\n그 뒤는 비어 있어요."
+def test_lines_around_a_schedule_stay_text():
+    source = "오전:\n09:00~09:30 수업\n09:30~10:00 과제\n그 뒤는 비어 있어요."
     assert render_blocks(source) == [
         Text("오전:"),
         Divider(),
-        Text("```\n09:00~10:00  수업\n10:00~11:00  과제\n```\n\n그 뒤는 비어 있어요."),
+        Text(grid("09:00 ■ 수업 09:00~09:30", "09:30 ■ 과제 09:30~10:00") + "\n\n그 뒤는 비어 있어요."),
     ]
 
 
@@ -145,11 +239,6 @@ def test_single_time_range_line_is_marked_inline():
 def test_time_range_in_the_middle_of_a_line_is_left_alone():
     source = "회의는 12:00~13:00 입니다.\n`12:00~13:00` 이미 표시됨"
     assert texts(render_blocks(source)) == [source]
-
-
-def test_too_wide_timeline_stays_text():
-    source = "12:00~13:00 " + "가" * 20 + "\n13:00~14:00 회의"
-    assert texts(render_blocks(source)) == ["`12:00~13:00` " + "가" * 20 + "\n`13:00~14:00` 회의"]
 
 
 # --- tables ---------------------------------------------------------------
@@ -163,10 +252,8 @@ def test_narrow_table_is_aligned_in_a_code_block():
 
 
 def test_aligned_table_cells_are_plain_text():
-    source = "| 시간 | 일정 |\n| --- | --- |\n| 12:00~13:00 | **점심** |\n| 15:00~16:00 | [회의](https://example.com) `B1` |"
-    assert texts(render_blocks(source)) == [
-        "```\n시간         일정\n12:00~13:00  점심\n15:00~16:00  회의 B1\n```"
-    ]
+    source = "| 이름 | 메모 |\n| --- | --- |\n| A | **중요** |\n| B | [회의](https://example.com) `B1` |"
+    assert texts(render_blocks(source)) == ["```\n이름  메모\nA     중요\nB     회의 B1\n```"]
 
 
 def test_aligned_table_pads_short_rows_and_wide_characters():
