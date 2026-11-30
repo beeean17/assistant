@@ -50,6 +50,9 @@ for name in "${MCP_SERVERS[@]}"; do
 done
 
 # One "key<TAB>value" per line. Values are YAML literals.
+# platform_hints.discord is appended to Hermes's built-in Discord hint and is
+# frozen into each session's system prompt: a change shows up from the next
+# new session (/new). Rules are described in the design doc (Discord 출력 형식).
 SETTINGS=$(cat <<'EOF'
 model.provider	openai-codex
 model.default	gpt-6.2-sol
@@ -60,6 +63,7 @@ providers.exaone	{api: "https://api.exaone.ai/v1", key_env: EXAONE_API_KEY, tran
 fallback_providers	[{provider: exaone, model: k-exaone_v2.5}]
 mcp_servers.planner	{command: uv, args: [run, --frozen, --no-dev, python, -m, planner.server], cwd: /opt/mcp/planner, connect_timeout: 120, timeout: 60, env: {NOTION_TOKEN: "${NOTION_TOKEN}", PLANNER_CONFIG: /opt/data/planner/planner.yaml, GOOGLE_TOKEN_FILE: /opt/data/planner/google_token.json, UV_PROJECT_ENVIRONMENT: /opt/data/planner/.venv, UV_CACHE_DIR: /opt/data/.cache/uv, UV_PYTHON_DOWNLOADS: never}}
 platform_toolsets.discord	[memory, session_search, planner]
+platform_hints.discord	{append: "Reply formatting (the user reads on a phone):\n- Lead with the answer in one or two sentences.\n- Short answers are plain sentences without headings. Use `## ` or `### ` headings only when a reply has several sections; `####` and `---` do not render.\n- For a comparison or a list of items, write one `**name**` line per item followed by short `- label: value` lines. Never use a table.\n- For schedules and timelines, write one line per entry as `HH:MM~HH:MM title` in time order. Copy dates and times exactly as tool results give them.\n- Keep each bullet to one line and each paragraph to three sentences or fewer.\n- Put side notes (assumptions, caveats) on a `-# ` line. Put commands and IDs in backticks, code in fenced blocks with a language tag."}
 EOF
 )
 
