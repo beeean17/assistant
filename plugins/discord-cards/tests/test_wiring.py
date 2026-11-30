@@ -76,7 +76,7 @@ async def test_final_structured_reply_is_sent_as_a_card(adapter, channel):
     (sent,) = channel.sent
     assert "content" not in sent
     assert sent["reference"] == "ref:42:7"
-    assert payload(sent) == ["## 오늘 일정\n`12:00~13:00` 점심\n\n- **A**: 1"]
+    assert payload(sent) == ["## 오늘 일정\n`12:00~13:00` 점심", None, "```\n이름  값\nA     1\n```"]
 
 
 async def test_non_final_send_stays_plain(adapter, channel):

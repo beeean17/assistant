@@ -2,9 +2,10 @@
 
 Pure functions, no Discord imports. A card is a list of blocks: text (Discord
 renders Markdown inside it) and dividers. Only block structure is rewritten:
-headings open sections, tables become labelled rows, rules become dividers.
-Everything else is passed through as the source text, so inline Markdown,
-lists and code fences reach Discord unchanged.
+headings open sections, rules become dividers, and tables and runs of
+time-range lines become aligned tables in a fixed-width code block (wide tables
+become labelled rows instead). Everything else is passed through as the source
+text, so inline Markdown, lists and code fences reach Discord unchanged.
 """
 
 from __future__ import annotations
@@ -19,8 +20,14 @@ from markdown_it import MarkdownIt
 MAX_TEXT_CHARS = 4000
 MAX_COMPONENTS = 40
 
-# A table row is written on one line when its "label value" pairs fit this
-# display width (wide characters count as two); otherwise as a bullet list.
+# Widest aligned table, in display columns (wide characters count as two).
+# Phones wrap longer code-block lines, which breaks the alignment; a wider
+# table is written as labelled rows instead.
+MAX_TABLE_WIDTH = 40
+COLUMN_GAP = 2
+
+# In the labelled-row fallback a row is written on one line when its
+# "label value" pairs fit this display width; otherwise as a bullet list.
 ROW_LINE_WIDTH = 44
 
 _TIME_RANGE = re.compile(
@@ -50,6 +57,7 @@ class _Segment:
     kind: str  # "heading" | "table" | "rule" | "code" | "text"
     text: str = ""
     level: int = 0
+    boxed: bool = False  # an aligned table: set apart from the text before it
 
 
 def is_card_worthy(markdown: str) -> bool:
@@ -86,6 +94,12 @@ def render_blocks(markdown: str) -> list[Block]:
         if blocks and not isinstance(blocks[-1], Divider):
             blocks.append(Divider())
 
+    def add(text: str, boxed: bool) -> None:
+        # An aligned table is divided from the text that introduces it.
+        if boxed and parts and not parts[-1][1]:
+            divide()
+        parts.append((text, False))
+
     for seg in _segments(markdown):
         if seg.kind == "rule":
             divide()
@@ -95,9 +109,10 @@ def render_blocks(markdown: str) -> list[Block]:
                 divide()
             parts.append((_heading(seg.text, seg.level), True))
         elif seg.kind == "text":
-            parts.append((_mark_time_ranges(seg.text), False))
+            for text, boxed in _timeline_parts(seg.text):
+                add(text, boxed)
         else:  # table (already rendered) or code
-            parts.append((seg.text, False))
+            add(seg.text, seg.boxed)
     flush()
     if blocks and isinstance(blocks[-1], Divider):
         blocks.pop()
@@ -134,7 +149,8 @@ def _segments(markdown: str) -> list[_Segment]:
         elif token.type == "hr":
             segments.append(_Segment("rule"))
         elif token.type == "table_open":
-            segments.append(_Segment("table", _table(tokens[i:close])))
+            text, boxed = _table(tokens[i:close])
+            segments.append(_Segment("table", text, boxed=boxed))
         elif token.type in ("fence", "code_block"):
             segments.append(_Segment("code", raw))
         elif raw:
@@ -160,20 +176,83 @@ def _heading(title: str, level: int) -> str:
 
 
 def _mark_time_ranges(text: str) -> str:
-    """Put a leading ``HH:MM~HH:MM`` in inline code so timeline lines align."""
+    """Put a leading ``HH:MM~HH:MM`` in inline code so a lone timeline line stands out."""
     return _TIME_RANGE.sub(lambda m: f"{m['lead']}`{m['start']}~{m['end']}`", text)
 
 
-def _table(tokens: list) -> str:
-    """Render a table as one labelled group per row (the first cell is the label)."""
+def _timeline_parts(text: str) -> list[tuple[str, bool]]:
+    """Split text into (part, boxed): a run of two or more time-range lines
+    becomes an aligned two-column table, the rest stays text."""
+    parts: list[tuple[str, bool]] = []
+    plain: list[str] = []
+    run: list[list[str]] = []
+    run_source: list[str] = []
+
+    def end_plain() -> None:
+        if plain:
+            parts.append((_mark_time_ranges("\n".join(plain)), False))
+            plain.clear()
+
+    def end_run() -> None:
+        table = _aligned(run) if len(run) >= 2 else None
+        if table is None:
+            plain.extend(run_source)
+        else:
+            end_plain()
+            parts.append((table, True))
+        run.clear()
+        run_source.clear()
+
+    for line in text.split("\n"):
+        match = _TIME_RANGE.match(line)
+        if match:
+            run.append([f"{match['start']}~{match['end']}", _plain(line[match.end():])])
+            run_source.append(line)
+        else:
+            end_run()
+            plain.append(line)
+    end_run()
+    end_plain()
+    return parts
+
+
+def _table(tokens: list) -> tuple[str, bool]:
+    """Render a table as (text, boxed): aligned in a code block when it is narrow
+    enough, otherwise one labelled group per row (the first cell is the label)."""
     rows: list[list[str]] = []
+    plain_rows: list[list[str]] = []
     for index, token in enumerate(tokens):
         if token.type == "tr_open":
             rows.append([])
+            plain_rows.append([])
         elif token.type in ("th_open", "td_open"):
-            rows[-1].append(tokens[index + 1].content.strip())
+            cell = tokens[index + 1]
+            rows[-1].append(cell.content.strip())
+            plain_rows[-1].append(_plain_tokens(cell.children or []))
     if not rows:
-        return ""
+        return "", False
+    aligned = _aligned(plain_rows)
+    if aligned is not None:
+        return aligned, True
+    return _labelled_rows(rows), False
+
+
+def _aligned(rows: list[list[str]]) -> str | None:
+    """Rows as left-aligned columns in a code block, or None when too wide."""
+    columns = max(len(row) for row in rows)
+    cells = [[_code_safe(c) for c in row] + [""] * (columns - len(row)) for row in rows]
+    widths = [max(_width(row[n]) for row in cells) for n in range(columns)]
+    if sum(widths) + COLUMN_GAP * (columns - 1) > MAX_TABLE_WIDTH:
+        return None
+    gap = " " * COLUMN_GAP
+    lines = [
+        gap.join(c + " " * (w - _width(c)) for c, w in zip(row, widths)).rstrip()
+        for row in cells
+    ]
+    return "```\n" + "\n".join(lines) + "\n```"
+
+
+def _labelled_rows(rows: list[list[str]]) -> str:
     headers, body = rows[0], rows[1:]
     if not body:
         return " · ".join(f"**{h}**" for h in headers if h)
@@ -192,6 +271,26 @@ def _table(tokens: list) -> str:
         label = f"**{(row[0] if row else '') or '—'}**"
         groups.append(f"{label}\n{detail}" if detail else label)
     return "\n\n".join(groups)
+
+
+def _plain(inline_markdown: str) -> str:
+    """Inline Markdown as plain text (a code block does not render markup)."""
+    tokens = _parser.parseInline(inline_markdown.strip())
+    return _plain_tokens(tokens[0].children or []) if tokens else ""
+
+
+def _plain_tokens(children: list) -> str:
+    out = []
+    for child in children:
+        if child.type in ("text", "code_inline", "image"):
+            out.append(child.content)
+        elif child.type in ("softbreak", "hardbreak"):
+            out.append(" ")
+    return " ".join("".join(out).split())
+
+
+def _code_safe(text: str) -> str:
+    return text.replace("`", "'")
 
 
 def _cell(row: list[str], index: int) -> str:
