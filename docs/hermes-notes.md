@@ -59,7 +59,7 @@
 | 최종 답변 표시 | 게이트웨이는 최종 답변을 보낼 때 `metadata`에 `notify: True`를 넣는다. Discord `send`는 채널 찾기 → 포럼 확인 → `format_message` → 2,000자 나누기 → `channel.send(content=, reference=)` 순서다 | 저장소 `gateway/platforms/base.py`(`_mark_notify_metadata`), `plugins/platforms/discord/adapter.py` (`v0.23.2`, 2026-11-30) |
 | 이미지 안 패키지 | `discord.py` 2.7.1(`ui.LayoutView`, `Container`, `TextDisplay`, `Separator` 있음. 뷰 하나에 구성 요소 40개, 글자 4,000자), `markdown-it-py` 4.2.0, `wcwidth` 0.9.2. Python 3.14 | 서버 컨테이너 `/opt/hermes/.venv` (2026-11-30) |
 | 사용자 플러그인 | `/opt/data/plugins/<name>/`에 `plugin.yaml`과 `__init__.py`(`register(ctx)`)를 둔다. `hermes_plugins.<name>` 패키지로 불러오므로 상대 import가 된다. `hermes plugins enable <name>`으로 켜야 불린다(`plugins.enabled`). 기본은 Hermes 프로세스 안에서 돈다(`plugins.isolation: in_process`). 서버의 `/opt/data/plugins`는 비어 있었다 | 저장소 `hermes_cli/plugins_loader.py`, `hermes_cli/plugins_cmd.py`, `website/docs/user-guide/features/plugins.md`, 서버 확인 (2026-11-30) |
-| 도구 진행 줄 | `display.platforms.discord.tool_progress`: `off`·`new`·`all`·`verbose`·`log`. Discord 기본은 `all`이다. `hermes config set`은 `off`를 `false`로 저장하고 읽을 때 `off`로 해석한다 | 저장소 `gateway/display_config.py`, `hermes_cli/config_set_scalars.py` (`v0.23.2`, 2026-11-30) |
+| 도구 진행 줄 | `display.platforms.discord.tool_progress`: `off`·`new`·`all`·`verbose`·`log`. Discord 기본은 `all`이다. `hermes config set`은 `off`를 `false`로 저장하고 읽을 때 `off`로 해석한다. 한 번 저장한 값은 `SETTINGS`에서 줄을 지워도 서버에 남으므로, 되돌릴 때는 값을 명시해 덮어쓴다 | 저장소 `gateway/display_config.py`, `hermes_cli/config_set_scalars.py` (`v0.23.2`, 2026-11-30) |
 
 ## 구현할 때 확인할 것
 

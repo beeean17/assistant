@@ -390,7 +390,7 @@ Discord 메시지는 Hermes 내장 Discord 어댑터가 보낸다. 구조가 있
   - 가정이나 주의 같은 부가 내용은 `-# ` 줄(작은 글씨)에 쓴다.
 - cron이 Discord로 보내는 메시지에도 같은 힌트가 들어간다.
 - 힌트는 세션의 시스템 프롬프트에 고정된다. 규칙을 바꾸면 새 세션(`/new`)부터 적용된다.
-- `display.platforms.discord.tool_progress`를 끈다. 답변 앞에 따로 뜨던 도구 진행 줄(`⚙️ …`)이 나오지 않는다.
+- `display.platforms.discord.tool_progress`는 `all`로 둔다. 답변 앞에 어떤 도구를 쓰는지 진행 줄(`⚙️ …`)이 뜬다. 진행 줄은 최종 답변이 아니므로 카드로 바뀌지 않는다.
 
 **하지 않는 것**
 
@@ -499,7 +499,7 @@ assistant/
 - [x] **Notion**: Projects·Milestones·Tasks·Jobs DB 생성, integration 토큰 발급·공유 ([절차](setup/02-notion.md)) — 2026-11-20 완료 (토큰 동작은 planner MCP v1에서 확인)
 - [x] **Google**: Cloud 프로젝트, Calendar API, OAuth 클라이언트(데스크톱 앱, 프로덕션 게시), 캘린더 4개 생성, 토큰 발급 — 2026-11-26 완료
 - [ ] **planner MCP v1**: `list/add/update/complete_task`, `get_day`, `find_free_slots`, GitHub Actions CI(pytest), Discord `platform_toolsets` 제한(planner MCP·메모리·세션 검색만) — 2026-11-26 완료 ([확인](setup/03-planner.md))
-- [ ] **Discord 출력 형식**: `platform_hints.discord` 형식 규칙, `discord_cards` 플러그인(구조가 있는 최종 답변을 카드로 전송), 도구 진행 줄 끄기 ([확인](setup/04-discord-cards.md)). 며칠 써 본 뒤 규칙 조정
+- [ ] **Discord 출력 형식**: `platform_hints.discord` 형식 규칙, `discord_cards` 플러그인(구조가 있는 최종 답변을 카드로 전송) ([확인](setup/04-discord-cards.md)). 며칠 써 본 뒤 규칙 조정
 - [ ] **planner MCP 프로젝트 v1**: `list/add/update_project`, `add/update_milestone`, `sync_project_calendar`, Task의 단계 연결
 - [ ] **planner MCP v2**: `propose_plan`, `apply_plan`, 22:30·08:00 cron
 - [ ] **planner MCP v3**: `reschedule`, `revert_plan`, 자동 반영, 주간 계획 cron
@@ -556,4 +556,5 @@ assistant/
 | 2026-11-30 | Discord 출력 형식을 운영 cron보다 먼저 진행한다 | 설정 한 줄이라 작고, 매일 읽는 답의 형식이 바로 나아진다 |
 | 2026-11-30 | 구조가 있는 최종 답변을 `discord_cards` 플러그인으로 카드(Components V2)로 보낸다. 같은 날의 "Components V2는 만들지 않는다"는 결정을 바꾼다 | 힌트만으로는 출력이 기존과 거의 같았다. Hermes가 플러그인에 어댑터 객체를 넘기므로 포크 없이 전송 경로를 감쌀 수 있고, 이미지의 discord.py 2.7.1이 Components V2를 지원한다 |
 | 2026-11-30 | 카드 플러그인은 어댑터의 내부 메서드를 감싸고, 실패하면 일반 메시지로 보낸다 | 공개된 플러그인 API에는 답변 전송을 바꾸는 지점이 없다. Hermes 버전은 Dockerfile에 고정되어 있고, 메서드가 없으면 플러그인이 스스로 꺼진다 |
-| 2026-11-30 | Discord의 도구 진행 줄을 끈다 | 답변 앞에 내부 도구 이름이 따로 떠서 읽기 어렵다 |
+| 2026-11-30 | Discord의 도구 진행 줄을 끈다 | 답변 앞에 내부 도구 이름이 따로 떠서 읽기 어렵다 (같은 날 아래 결정으로 되돌림) |
+| 2026-11-30 | Discord의 도구 진행 줄을 다시 켠다(`all`) | 꺼 보니 어떤 도구를 쓰는지 보이지 않아 불편했다 |
